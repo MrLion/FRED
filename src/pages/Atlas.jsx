@@ -1,7 +1,10 @@
 import { useMemo, useRef, useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AtlasLink as Link, AtlasNavLink as NavLink } from '../features/atlas/AtlasNavigation';
+import { searchReturnHref } from '../features/atlas/navigation';
 import { useAtlasContext } from '../features/atlas/AtlasContext';
+import CountyExplorer from '../features/county/CountyExplorer';
+import { Link as RouteLink } from 'react-router-dom';
 import Header from '../components/Header';
 import { ArrowLeft, ArrowRight, Compass, ExternalLink, MapPinned, X } from 'lucide-react';
 import { useFred } from '../hooks/useFred';
@@ -36,8 +39,13 @@ export default function Atlas({children}) {
   const nationalResearch=Boolean(children)&&isNationalResearch(location.pathname);
   const referenceResearch=Boolean(children)&&isUnscopedResearch(location.pathname);
   const selected = nationalResearch||referenceResearch?undefined:regions.find(region=>region.code===context.region);
-  const map = useMapValues(regions,layer,!children);
+  const countyMode = !children && params.get('explore') === 'counties' && Boolean(context.region);
+  const countyReturn = location.state?.countyReturn;
+  const searchReturn = location.pathname.startsWith('/series/') ? searchReturnHref(location.search) : null;
+  const map = useMapValues(regions,layer,!children && !countyMode);
+  const countyHref = `/?state=${context.region || "MA"}&layer=${layer.id}&explore=counties`;
   const setSelection = code=>{
+    if(!children && code && selected?.code===code){navigate(countyHref);return;}
     const activeIndicator=regionalIndicator(/^\/series\/([^/]+)$/.exec(location.pathname)?.[1]);
     if(children&&code&&activeIndicator){navigate(indicatorHref(code,activeIndicator.layer,location.search));return;}
     const next=new URLSearchParams({layer:layer.id});
@@ -47,31 +55,32 @@ export default function Atlas({children}) {
   const available=Object.values(map.values).filter(Boolean).length;
   return <div className="economic-atlas">
     <a className="atlas-skip" href={children?'#atlas-research-content':'#atlas-world'}>Skip to content</a>
-    <Header/>
+    <Header countyState={countyMode ? context.region : null} stateName={selected?.name}/>
     <nav className="atlas-navigation" aria-label="Atlas navigation">{[['/','Map'],['/overview','National indicators'],['/search','Search'],['/categories','Topics'],['/sources','Sources'],['/releases','Releases']].map(([to,label])=><NavLink key={to} to={to} end={to==='/'} className={({isActive})=>(isActive||(to==='/releases'&&location.pathname.startsWith('/release/')))?'active':''}>{label}</NavLink>)}</nav>
-    <main id="atlas-world" tabIndex={-1} className={`atlas-world ${selected?'has-region':''} ${children?'has-workspace':''}`}>
+    {countyMode ? <CountyExplorer key={context.region} state={context.region} layer={layer}/> : <main id="atlas-world" tabIndex={-1} className={`atlas-world ${selected?'has-region':''} ${children?'has-workspace':''}`}>
       <div className="atlas-world-heading"><span>THE UNITED STATES</span>{!children&&<h1>A new perspective<br/>on the economy.</h1>}{children&&<h2>{selected?.name||(referenceResearch?'Research explorer':'United States')}</h2>}<p>Explore a place. Follow the numbers.</p></div>
       {!children&&<div className="atlas-layer-toolbar"><span>MAP LAYER</span><div role="group" aria-label="Economic map layer">{LAYERS.map(item=><button key={item.id} aria-pressed={item.id===layer.id} className={item.id===layer.id?'active':''} onClick={()=>{const next=new URLSearchParams(params);next.set('layer',item.id);if(children&&context.region)next.set('region',context.region);setParams(next,{replace:true});}}>{item.label}</button>)}</div></div>}
       {geography.loading && <div className="atlas-loading" role="status"><Compass size={30}/><span>Unfolding the atlas…</span></div>}
       {geography.error && <div className="atlas-loading"><ErrorMessage message={geography.error} onRetry={geography.refetch}/></div>}
       {geography.data && <AtlasMap contextOnly={Boolean(children)} keyboardEnabled={!children} regions={regions} selected={selected?.code} layer={layer} values={children?{}:map.values} onSelect={setSelection} onReset={()=>setSelection('')}/>}
-      {!children && (selected ? <RegionPanel key={`${selected.code}:${layer.id}`} region={selected} layer={layer} onClose={()=>setSelection('')}/> : <aside className="atlas-welcome"><Compass size={28}/><span className="atlas-kicker">EVERY PLACE TELLS A STORY</span><h2>Discover the economy,<br/>state by state.</h2><p>Select a region to explore its jobs, income, housing, and growth.</p><button onClick={()=>setSelection('MA')}>Explore Massachusetts <ArrowRight size={16}/></button><Link to="/search">Or ask a question in plain English</Link></aside>)}
+      {!children && (selected ? <RegionPanel key={`${selected.code}:${layer.id}`} region={selected} layer={layer} countyHref={countyHref} onClose={()=>setSelection('')}/> : <aside className="atlas-welcome"><Compass size={28}/><span className="atlas-kicker">EVERY PLACE TELLS A STORY</span><h2>Discover the economy,<br/>state by state.</h2><p>Select a region to explore its jobs, income, housing, and growth.</p><button onClick={()=>navigate(countyHref)}>Explore Massachusetts counties <ArrowRight size={16}/></button><Link to="/search">Or ask a question in plain English</Link></aside>)}
       {children&&geography.data&&<ResearchSidebar region={selected} reference={referenceResearch}/>}
-      {children&&<section id="atlas-research-content" tabIndex={-1} className="atlas-workspace" ref={workspace} aria-label="Atlas research panel"><div className="atlas-workspace-bar"><Link to="/"><ArrowLeft size={16}/>Back to map</Link><span>{selected?`Research · ${selected.name}`:referenceResearch?'Data explorer · US reference indicators':'National data explorer'}</span><Link className="atlas-workspace-close" to="/" aria-label="Close research panel"><X size={18}/></Link></div>{children}</section>}
+      {children&&<section id="atlas-research-content" tabIndex={-1} className="atlas-workspace" ref={workspace} aria-label="Atlas research panel"><div className="atlas-workspace-bar">{searchReturn && <Link to={searchReturn}><ArrowLeft size={16}/>Back to search results</Link>}<span>{selected?`Research · ${selected.name}`:referenceResearch?'Data explorer · US reference indicators':'National data explorer'}</span><Link className="atlas-workspace-close" to={countyReturn || "/"} aria-label="Close research panel"><X size={18}/></Link></div>{children}</section>}
       {!children&&<div className="atlas-legend"><div className="atlas-legend-title"><strong>{layer.title}</strong></div><div className="atlas-color-key">{MAP_COLORS.map((color,index)=><div key={color}><span style={{background:color}}/><small>{layer.legend[index]}</small></div>)}</div><p>{layer.note}</p><p className="atlas-no-data-key">Uncolored regions: loading or unavailable</p><div className="atlas-map-status" role="status">{map.completed<regions.length?`Mapping regions · ${map.completed}/${regions.length}`:`${available} of ${regions.length} regions available`}<span>Latest available · dates vary by region</span></div></div>}
       <div className="atlas-map-hint"><MapPinned size={15}/><span>Choose a state to explore · Drag to pan</span></div>
       <footer className="atlas-attribution"><a href="https://github.com/topojson/us-atlas" target="_blank" rel="noopener noreferrer">Census-derived boundaries</a><span>Data: FRED</span><span>Alaska & Hawaii shown as insets</span></footer>
-    </main>
+    </main>}
   </div>;
 }
 
-function RegionPanel({region,layer,onClose}) {
+function RegionPanel({region,layer,countyHref,onClose}) {
   const [attempt,setAttempt]=useState(0);
   const data=useRegionDetails(region,layer,attempt);
   const chartPoints=useMemo(()=>data.points?.slice(-30)||[],[data.points]);
   return <aside className="atlas-region-panel" aria-label={`${region.name} economic indicators`}>
     <div className="atlas-panel-breadcrumb"><span>United States <span>/</span> <strong>{region.name}</strong></span><button onClick={onClose} aria-label="Close region details"><X size={19}/></button></div>
     <span className="atlas-kicker">{region.name.toUpperCase()}</span><h2>A closer look<br/>at the economy.</h2>
+    <RouteLink className="atlas-enter-counties" to={countyHref}>{region.code==='DC'?'Explore the district':region.code==='LA'?'Explore Louisiana parishes':region.code==='CT'?'Explore Connecticut planning regions':region.code==='AK'?'Explore boroughs and census areas':'Explore '+region.name+' counties'} <ArrowRight size={17}/></RouteLink>
     <div className="atlas-indicator-card"><span className="atlas-indicator-title">{layer.title}</span>
       {data.loading?<div className="atlas-value-loading" role="status">Loading regional data…</div>:data.error?<ErrorMessage message={data.error} onRetry={()=>setAttempt(n=>n+1)}/>:<>
         <div className="atlas-metric">{data.latest?formatMetric(Number(data.latest.value),layer):'Unavailable'}</div>
@@ -82,7 +91,7 @@ function RegionPanel({region,layer,onClose}) {
         {layer.id==='growth' && <p className="atlas-growth-note">Chart opens with annual GDP growth, matching this indicator.</p>}
       </>}
     </div>
-    <Link className="atlas-explore-region" to={`/search?q=${encodeURIComponent(`${region.name} economic indicators`)}`}><span>More data for {region.name}</span><ArrowRight size={17}/></Link>
+    <Link className="atlas-explore-region"  to={`/search?q=${encodeURIComponent(`${region.name} economic indicators`)}`}><span>More data for {region.name}</span><ArrowRight size={17}/></Link>
     <p className="atlas-panel-source">{data.series?`${data.series.seasonal_adjustment} · ${data.series.id}`:'Federal Reserve Economic Data'}</p>
   </aside>;
 }

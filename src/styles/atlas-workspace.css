@@ -180,3 +180,11 @@
 .snapshot-card-link {display:block;text-decoration:none;color:inherit}
 .snapshot-recovery {display:flex;align-items:center;gap:12px;font-size:11px;color:#6d7469;margin-top:10px}
 .snapshot-recovery .text-action {margin:0;padding:3px 0;font-size:11px}
+
+/* Keep the return link and the panel title readable in narrow research panels. */
+.atlas-workspace-bar { flex-wrap:wrap; row-gap:10px; }
+@media(max-width:640px) {
+  .atlas-workspace-bar { column-gap:12px; }
+  .atlas-workspace-bar>span { display:none; }
+  .atlas-workspace-bar .atlas-workspace-close { margin-left:auto; }
+}

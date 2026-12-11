@@ -22,3 +22,12 @@ export function atlasHref(to, context) {
   if (!url.searchParams.has('layer')) url.searchParams.set('layer', destination.layer || 'unemployment');
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+// Only allow a local search route as a chart's return destination.
+export function searchReturnHref(search) {
+  const target = new URLSearchParams(search).get('searchReturn');
+  if (!target || !target.startsWith('/search?')) return null;
+  const url = new URL(target, 'https://atlas.invalid');
+  return url.origin === 'https://atlas.invalid' && url.pathname === '/search'
+    ? `${url.pathname}${url.search}${url.hash}` : null;
+}

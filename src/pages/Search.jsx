@@ -82,7 +82,7 @@ export default function Search() {
         {current.notice && <p className="search-notice" role="status">{current.notice}</p>}
         {current.error && <ErrorMessage message={current.error} onRetry={() => setRetry(n => n + 1)} />}
         {!current.loading && !current.error && <div className="results-heading"><h2>{current.mode === 'suggested' ? 'Suggested series' : `Results for “${query}”`}</h2><span>{current.total.toLocaleString()} {current.mode === 'suggested' ? 'suggested matches' : 'series'}</span></div>}
-        <div className="series-list">{current.results.map(series => <SeriesCard key={series.id} series={series} start={start} />)}</div>
+        <div className="series-list">{current.results.map(series => <SeriesCard key={series.id} series={series} start={start} searchReturn={`/search?${params}`} />)}</div>
         {!current.loading && !current.error && !current.results.length && <div className="empty-state"><SearchIcon size={34} /><h2>No matching series</h2><p>Try a shorter phrase, a series ID, or browse topics.</p></div>}
         {current.mode === 'suggested' && <button className="text-action" onClick={() => setParams({ q: query, mode: 'keyword' })}>Show keyword results <ArrowRight size={16} /></button>}
         {current.pageError && <p role="alert">Could not load more: {current.pageError}</p>}
